@@ -27,7 +27,10 @@ bin/tindex: src/tindex.cpp bin/index.o | bin
 bin/tsearch: src/tsearch.cpp bin/index.o | bin
 	${CC} ${OPTIM} ${PROFILE} -std=c++20 src/tsearch.cpp bin/index.o -o bin/tsearch
 
+bin/tservice: src/tservice.cpp bin/index.o | bin
+	${CC} ${OPTIM} ${PROFILE} -std=c++20 src/tservice.cpp bin/index.o -o bin/tservice
+
 perf: tindex
 	perf record -F 999 -g -- bin/tindex -o .tindex `find ../linux/ -name *.c`
 
-all: bin/tsearch bin/tindex
+all: bin/tsearch bin/tindex bin/tservice

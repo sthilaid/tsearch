@@ -351,12 +351,10 @@ string Index::ResultToString(const TrigramFilePos& fp) const
     return std::format("<!UnknownFile! ({})>", fd.fileHash);
 }
 
-u32 Index::Search(string_view query, bool incensitive)
+vector<string> Index::Search(string_view query, bool incensitive)
 {
-    if (m_indexFilePath.empty()) return false; // not init
-    if (query.size() < 3) return false; 
-
-    printf("Search for \"%s\":\n", query.data());
+    if (m_indexFilePath.empty()) return {}; // not init
+    if (query.size() < 3) return {}; 
 
     TrigramData queryTrigram;
     queryTrigram.tri << query[0];
@@ -371,7 +369,7 @@ u32 Index::Search(string_view query, bool incensitive)
         queryTrigram.tri << query[i];
         auto searchIt = std::lower_bound(m_trigrams.begin(), m_trigrams.end(), queryTrigram);
         if (searchIt == m_trigrams.end() || (*searchIt) != queryTrigram)
-            return false;
+            return {};
 
         const TrigramData& tdata = *searchIt;
         if (i==2)
@@ -388,13 +386,13 @@ u32 Index::Search(string_view query, bool incensitive)
         }
     }
 
-    printf("-- %zu results --\n", potentialResults.size());
+    vector<string> results;
     for (const TrigramFilePos& res : potentialResults)
     {
-        printf("%s\n", ResultToString(res).data());
+        results.push_back(ResultToString(res));
     }
     
-    return potentialResults.size();
+    return results;
 }
 
 void Index::Merge(Index&& rhs)
