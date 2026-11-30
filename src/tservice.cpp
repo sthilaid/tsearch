@@ -41,6 +41,9 @@ bool ParseArguments(const vector<string_view> args, bool& verbose, int& port, st
                 printf("  -k, --kill            kill the service\n");
                 printf("  -f, --index-file      index file to use for search (pass as next argument)\n");
                 return false;
+            } else {
+                printf("unknown argument: \"%s\". Exiting.\n", args[i].data());
+                return false;
             }
         }
     }
@@ -97,7 +100,7 @@ int main(int argc, const char** argv)
             string absoluteIndexFilePath = Utf8FromPath(std::filesystem::absolute(indexFilePath));
             index.Init(absoluteIndexFilePath);
 
-            printf("index file: %s\n", indexPath.data());
+            printf("opened %s indexing %u files\n", indexPath.data(), index.FilesCount());
             if (verbose)
             {
                 auto end = steady_clock::now();

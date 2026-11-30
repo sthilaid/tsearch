@@ -201,7 +201,7 @@ int main(int argc, const char** argv)
         {
             auto end = steady_clock::now();
             auto elapsed = end - start;
-            printf("index serialization (%.2u kB) finished in %.4f secs.\n", indexFileSize/1000, duration<float>(elapsed).count());
+            printf("index serialization %s (%.2u kB) finished in %.4f secs.\n", outputPath.c_str(), indexFileSize/1000, duration<float>(elapsed).count());
         }
         else
         {
