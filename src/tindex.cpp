@@ -30,7 +30,8 @@ bool ParseArguments(
     vector<string>& inputFiles,
     bool& verbose,
     vector<string_view>& extensions,
-    u32& threadCount)
+    u32& threadCount,
+    string_view& filesList)
 {
     static constexpr const char* usageStr = "Usage: tindex [OPTION].. FILES\n";
     bool parsingFiles = false;
@@ -47,6 +48,8 @@ bool ParseArguments(
                 threadCount = max(1, atoi(args[++i].data())); // Consume the next argument as the value
             } else if ((args[i] == "-e" || args[i] == "--extension") && i + 1 < args.size() ) {
                 extensions.push_back(args[++i]); // Consume the next argument as the value
+            } else if ((args[i] == "-l" || args[i] == "--list") && i + 1 < args.size() ) {
+                filesList = args[++i];
             } else if (args[i] == "--help") {
                 printf("%s", usageStr);
                 printf("Options:\n");
@@ -65,7 +68,7 @@ bool ParseArguments(
     }
 
 
-    const bool parsedOK = inputFiles.size() > 0;
+    const bool parsedOK = inputFiles.size() > 0 || !filesList.empty();
     if (!parsedOK)
     {
         printf("%s", usageStr);
@@ -122,8 +125,23 @@ int main(int argc, const char** argv)
     u32 threadCountParam = 8;
     vector<string> inputFiles;
     vector<string_view> extensions;
+    string_view filesList = "";
 
-    if (ParseArguments(args, outputFile, inputFiles, verbose, extensions, threadCountParam)) {
+    if (ParseArguments(args, outputFile, inputFiles, verbose, extensions, threadCountParam, filesList)) {
+
+        if (!filesList.empty()) {
+            const std::filesystem::path fileListPath = PathFromUtf8(filesList);
+            ifstream fileListStream { fileListPath };
+            if (fileListStream.is_open())
+            {
+                string filePath;
+                while(std::getline(fileListStream, filePath))
+                {
+                    inputFiles.push_back(filePath);
+                }
+            }
+        }
+        
         u32 totalBytes = 0;
         auto it=inputFiles.begin();
         while (it != inputFiles.end()) {
