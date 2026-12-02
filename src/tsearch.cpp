@@ -146,7 +146,7 @@ int main(int argc, const char** argv)
 
                 start = steady_clock::now();
 
-                printf("Search for \"%s\":\n", search.data());
+                printf("%sSearch for \"%s\":\n", (incensitive ? "Case Insensitive " : ""), search.data());
                 vector<string> results = index.Search(search, incensitive);
                 auto end = steady_clock::now();
                 printf("-- %zu results --\n", results.size());

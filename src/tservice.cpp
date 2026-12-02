@@ -87,6 +87,7 @@ int main(int argc, const char** argv)
         ifstream indexFile { indexFilePath, std::ios::binary };
         if (indexFile.is_open())
         {
+            printf("Opening index %s.\n", indexPath.data());
             vector<std::byte> indexData(std::filesystem::file_size(indexFilePath));
             indexFile.read(reinterpret_cast<char*>(indexData.data()), static_cast<std::streamsize>(indexData.size()));
             if (!indexFile) {

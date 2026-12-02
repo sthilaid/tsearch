@@ -1,6 +1,7 @@
 #include "index.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <filesystem>
 #include <format>
@@ -76,13 +77,18 @@ Trigram::Trigram()
     tri[3] = '\0';
 }
 
+void Trigram::updateHash()
+{
+    hash = (tri[2] << 16) + (tri[1] << 8) + tri[0];
+}
+
 Trigram& Trigram::operator<<(char c) 
 {
     tri[0] = tri[1];
     tri[1] = tri[2];
     tri[2] = c;
 
-    hash = (tri[2] << 16) + (tri[1] << 8) + tri[0];
+    updateHash();
 
     return *this;
 }
@@ -361,31 +367,67 @@ vector<string> Index::Search(string_view query, bool incensitive)
     queryTrigram.tri << query[1];
 
     vector<TrigramFilePos> potentialResults;
+    vector<TrigramFilePos> iterationResults;
 
-    // todo implement case insensitive search
-    
+    auto trigramsEnd = m_trigrams.end();
+    auto processFoundIterator = [&iterationResults, &queryTrigram, trigramsEnd] (auto searchIt, int i) {
+        if (searchIt == trigramsEnd || (*searchIt) != queryTrigram)
+            return false;
+
+        const TrigramData& tdata = *searchIt;
+        iterationResults.reserve(iterationResults.size()+tdata.positions.size());
+        iterationResults.insert(iterationResults.end(), tdata.positions.begin(), tdata.positions.end());
+        return true;
+    };
+
     for (int i=2; i<query.size(); ++i)
     {
         queryTrigram.tri << query[i];
-        auto searchIt = std::lower_bound(m_trigrams.begin(), m_trigrams.end(), queryTrigram);
-        if (searchIt == m_trigrams.end() || (*searchIt) != queryTrigram)
-            return {};
+        iterationResults.clear();
 
-        const TrigramData& tdata = *searchIt;
-        if (i==2)
+        auto searchIt = std::lower_bound(m_trigrams.begin(), m_trigrams.end(), queryTrigram);
+        processFoundIterator(searchIt, i);
+
+        if (incensitive)
         {
-            potentialResults = tdata.positions;
+            const vector<TrigramData>& trigrams = m_trigrams;
+            auto flip = [&queryTrigram, &trigrams, &processFoundIterator, i] (int flipIndex) {
+                if (std::isalpha(queryTrigram.tri.tri[flipIndex]))
+                {
+                    queryTrigram.tri.tri[flipIndex] ^= 32; // bit 5 changes case of ascii alpha characters
+                    queryTrigram.tri.updateHash();
+                    
+                    auto searchIt = std::lower_bound(trigrams.begin(), trigrams.end(), queryTrigram);
+                    processFoundIterator(searchIt, i);
+                }
+            };
+            // Gray code
+            flip(0);
+            flip(1);
+            flip(0);
+            flip(2);
+            flip(0);
+            flip(1);
+            flip(0);
         }
-        else
-        {
-            std::erase_if(potentialResults, [&tdata, i](const TrigramFilePos& potentialFilePos) {
-                return std::none_of(tdata.positions.begin(), tdata.positions.end(), [&potentialFilePos, i](const TrigramFilePos& fp) {
+        if (i == 2) {
+            potentialResults.insert(potentialResults.end(), iterationResults.begin(), iterationResults.end());
+        } else {
+            std::erase_if(potentialResults, [&iterationResults, i](const TrigramFilePos& potentialFilePos) {
+                return std::none_of(iterationResults.begin(), iterationResults.end(), [&potentialFilePos, i](const TrigramFilePos& fp) {
                     return fp.fileId == potentialFilePos.fileId  && fp.offset == potentialFilePos.offset + i-2;
                 });
             });
         }
+
+        if (potentialResults.empty()) {
+            return {}; // search failed
+        }
     }
 
+    std::sort(potentialResults.begin(), potentialResults.end(), [](const TrigramFilePos& lhs, const TrigramFilePos& rhs) {
+        return lhs.fileId <= rhs.fileId && lhs.offset < rhs.offset;
+    });
     vector<string> results;
     for (const TrigramFilePos& res : potentialResults)
     {

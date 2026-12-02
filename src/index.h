@@ -27,6 +27,7 @@ struct Trigram
     u32 hash;
 
     Trigram();
+    void updateHash();
     Trigram& operator<<(char c);
     const char* ToStr() const;
     void Serialize(ofstream& file);
@@ -46,7 +47,7 @@ struct TrigramData
     Trigram tri;
     vector<TrigramFilePos> positions;
     string ToString() const;
-
+    
     bool operator==(const TrigramData& rhs) const;
     bool operator==(const Trigram& rhs) const;
     bool operator<(const TrigramData& rhs) const;

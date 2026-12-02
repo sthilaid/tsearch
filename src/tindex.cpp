@@ -1,5 +1,6 @@
 #include "index.h"
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -31,7 +32,8 @@ bool ParseArguments(
     bool& verbose,
     vector<string_view>& extensions,
     u32& threadCount,
-    string_view& filesList)
+    string_view& filesList,
+    bool& showProgress)
 {
     static constexpr const char* usageStr = "Usage: tindex [OPTION].. FILES\n";
     bool parsingFiles = false;
@@ -50,6 +52,8 @@ bool ParseArguments(
                 extensions.push_back(args[++i]); // Consume the next argument as the value
             } else if ((args[i] == "-l" || args[i] == "--list") && i + 1 < args.size() ) {
                 filesList = args[++i];
+            } else if ((args[i] == "-p" || args[i] == "--progress")) {
+                showProgress = true;
             } else if (args[i] == "--help") {
                 printf("%s", usageStr);
                 printf("Options:\n");
@@ -57,6 +61,8 @@ bool ParseArguments(
                 printf("-o, --output        Where to output the serialized index, by default it will be '.tsearch'\n");
                 printf("-t, --thread-count  Number of threads used during indexation\n");
                 printf("-e, --extension     String used to selct files of certain extensions, like '.cpp'. Can be multiple.\n");
+                printf("-l, --list          File that contains a list of files to be indexed.\n");
+                printf("-p, --progress      Shows progress every 10%% in the output\n");
                 printf("--help              Print this help details\n");
                 return false;
             }
@@ -126,8 +132,9 @@ int main(int argc, const char** argv)
     vector<string> inputFiles;
     vector<string_view> extensions;
     string_view filesList = "";
+    bool showProgress = false;
 
-    if (ParseArguments(args, outputFile, inputFiles, verbose, extensions, threadCountParam, filesList)) {
+    if (ParseArguments(args, outputFile, inputFiles, verbose, extensions, threadCountParam, filesList, showProgress)) {
 
         if (!filesList.empty()) {
             const std::filesystem::path fileListPath = PathFromUtf8(filesList);
@@ -151,9 +158,11 @@ int main(int argc, const char** argv)
         const std::filesystem::path outputPath = PathFromUtf8(outputFile);
         string absoluteOutputFile = Utf8FromPath(std::filesystem::absolute(outputPath));
 
+        std::atomic<u32> progress = 0;
+
         auto start = steady_clock::now();
         const u32 totalFiles = inputFiles.size();
-        auto indexFun = [&inputFiles, totalFiles, verbose] (Index& index, u32 threadID, u32 from, u32 to) {
+        auto indexFun = [&inputFiles, totalFiles, verbose, showProgress, &progress, start] (Index& index, u32 threadID, u32 from, u32 to) {
             for (int i=from; i<to; ++i) {
                 const string& f = inputFiles[i];
                 const u32 precount = index.TrigramCount();
@@ -161,6 +170,17 @@ int main(int argc, const char** argv)
                 const u32 postcount = index.TrigramCount();
                 if (verbose)
                     printf("[%d - %d/%d] %s - %d new trigrams - total: %d\n", threadID, i-from+1, to-from, f.data(), (postcount-precount), postcount);
+                if (showProgress) {
+                    const u32 current = ++progress;
+                    const float prevRatio = (current-1) / static_cast<float>(totalFiles);
+                    const float ratio = current / static_cast<float>(totalFiles);
+                    if (static_cast<int>(prevRatio*10.0f) != static_cast<int>(ratio*10.0f)) {
+                        auto end = steady_clock::now();
+                        auto elapsed = end - start;
+                        printf("[progress] %d0%% (%d/%d) in %.4f secs\n",
+                               static_cast<int>(ratio*10), current, totalFiles, duration<float>(elapsed).count());
+                    }
+                }
             }};
 
         const u32 threadCount = max<u32>(1, min<u32>(threadCountParam, totalFiles));
