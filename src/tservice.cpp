@@ -174,7 +174,7 @@ int main(int argc, const char** argv)
             }
             sock_close(listener);
         } else {
-            printf("Error: Failed to open the index file :%s\n.", indexPath.data());
+            printf("Error: Failed to open the index file :%s.\n", indexPath.data());
             return 1;
         }
     } 

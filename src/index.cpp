@@ -351,7 +351,7 @@ SearchResult Index::ResultToString(const TrigramFilePos& fp) const
         {
             auto [line,lineCount] = lineAt(file, fp.offset);
             return {
-                .extension = absolutePath.extension(),
+                .extension = absolutePath.extension().string(),
                 .result = std::format("{}:{}:{}", Utf8FromPath(absolutePath), lineCount, line),
             };
         }
