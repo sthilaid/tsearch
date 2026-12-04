@@ -335,7 +335,7 @@ std::tuple<string,u32> lineAt(ifstream& in, u32 pos)
     return {line, lineCount};
 }
 
-string Index::ResultToString(const TrigramFilePos& fp) const
+SearchResult Index::ResultToString(const TrigramFilePos& fp) const
 {
     FileData fd { "" };
     fd.fileHash = fp.fileId;
@@ -350,14 +350,19 @@ string Index::ResultToString(const TrigramFilePos& fp) const
         if (file.is_open())
         {
             auto [line,lineCount] = lineAt(file, fp.offset);
-            return std::format("{}:{}:{}", Utf8FromPath(absolutePath), lineCount, line);
+            return {
+                .extension = absolutePath.extension(),
+                .result = std::format("{}:{}:{}", Utf8FromPath(absolutePath), lineCount, line),
+            };
         }
     }
 
-    return std::format("<!UnknownFile! ({})>", fd.fileHash);
+    return {
+        .result = std::format("<!UnknownFile! ({})>", fd.fileHash),
+    };
 }
 
-vector<string> Index::Search(string_view query, bool incensitive)
+vector<SearchResult> Index::Search(string_view query, bool incensitive)
 {
     if (m_indexFilePath.empty()) return {}; // not init
     if (query.size() < 3) return {}; 
@@ -428,7 +433,7 @@ vector<string> Index::Search(string_view query, bool incensitive)
     std::sort(potentialResults.begin(), potentialResults.end(), [](const TrigramFilePos& lhs, const TrigramFilePos& rhs) {
         return lhs.fileId <= rhs.fileId && lhs.offset < rhs.offset;
     });
-    vector<string> results;
+    vector<SearchResult> results;
     for (const TrigramFilePos& res : potentialResults)
     {
         results.push_back(ResultToString(res));

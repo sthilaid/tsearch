@@ -26,7 +26,8 @@ bool ParseArguments(
     bool& incensitive,
     bool& verbose,
     bool& useService,
-    int& port)
+    int& port,
+    vector<string_view>& extensions)
 {
     static constexpr const char* usageStr = "Usage: tsearch [OPTION]..PATTERN\n";
     for (size_t i = 0; i < args.size(); ++i) {
@@ -39,6 +40,8 @@ bool ParseArguments(
                 useService = true;
             } else if (args[i] == "-p" || args[i] == "--port") {
                 port = atoi(args[++i].data());
+            } else if (args[i] == "-e" || args[i] == "--extension") {
+                extensions.push_back(args[++i]);
             } else if ((args[i] == "-f" || args[i] == "--index-file") && i + 1 < args.size() ) {
                 indexFile = args[++i]; // Consume the next argument as the value
             } else if (args[i] == "--help") {
@@ -49,6 +52,7 @@ bool ParseArguments(
                 printf("  -s, --service         use tservice backend for search\n");
                 printf("  -p, --port            service port for 127.0.0.1\n");
                 printf("  -f, --index-file      index file to use for search (pass as next argument)\n");
+                printf("  -e, --extension       limit search to files with provided extension.\n");
                 return false;
             }
         }
@@ -75,9 +79,9 @@ int main(int argc, const char** argv)
     bool useService = false;
     string_view indexPath = ".tindex";
     string_view search = "";
+    vector<string_view> extensions;
 
-    if (ParseArguments(args, indexPath, search, incensitive, verbose, useService, port)) {
-
+    if (ParseArguments(args, indexPath, search, incensitive, verbose, useService, port, extensions)) {
         auto start = steady_clock::now();
 
         if (useService)
@@ -100,21 +104,21 @@ int main(int argc, const char** argv)
             if (send_msg(s, string{search}))
             {
                 u32 resultCount = 0;
-                std::string reply;
+                std::string ext;
+                std::string result;
                 while(true) {
-                    reply.clear();
-                    if (!recv_msg(s, reply)) break;
-                    if (reply == c_EndMessage)
-                        break;
-                    else
-                        std::cout << reply << "\n";
-                    ++resultCount;
+                    ext.clear();
+                    result.clear();
+                    if (!recv_msg(s, ext)) break;
+                    if (ext == c_EndMessage) break; // intentional end of results
+                    if (!recv_msg(s, result)) break; // expecting second msg in this result transmission
+                    else if (ext.empty() || std::find(extensions.begin(), extensions.end(), ext) != extensions.end()) {
+                        std::cout << result << "\n";
+                        ++resultCount;
+                    }
                 }
-                if (verbose)
-                {
-                    auto end = steady_clock::now();
-                    printf("Search found %d results in %.4f secs.\n", resultCount, duration<float>(end-start).count());
-                }
+                auto end = steady_clock::now();
+                printf("Search found %d results in %.4f secs.\n", resultCount, duration<float>(end-start).count());
             }
             sock_close(s);
         }
@@ -127,6 +131,7 @@ int main(int argc, const char** argv)
                 vector<std::byte> indexData(std::filesystem::file_size(indexFilePath));
                 indexFile.read(reinterpret_cast<char*>(indexData.data()), static_cast<std::streamsize>(indexData.size()));
                 if (!indexFile) {
+                    printf("Error: error in reading index file.\n");
                     return 1; // short read or I/O error
                 }
             
@@ -147,14 +152,20 @@ int main(int argc, const char** argv)
                 start = steady_clock::now();
 
                 printf("%sSearch for \"%s\":\n", (incensitive ? "Case Insensitive " : ""), search.data());
-                vector<string> results = index.Search(search, incensitive);
+                vector<SearchResult> results = index.Search(search, incensitive);
                 auto end = steady_clock::now();
-                printf("-- %zu results --\n", results.size());
-                for (const string& result : results)
-                {
-                    printf("%s\n", result.data());
+
+                u32 resultsCount = 0;
+                for (const SearchResult& result : results) {
+                    if (result.extension.empty() || std::find(extensions.begin(), extensions.end(), result.extension) != extensions.end()) {
+                        printf("%s\n", result.result.data());
+                        ++resultsCount;
+                    }
                 }
-                printf("Search found %zu results in %.4f secs.\n", results.size(), duration<float>(end-start).count());
+                printf("Search found %u results in %.4f secs.\n", resultsCount, duration<float>(end-start).count());
+            } else {
+                printf("Error: Failed to open the index file :%s\n.", indexPath.data());
+                return 1;
             }
         }
     } 

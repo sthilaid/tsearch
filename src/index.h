@@ -56,6 +56,12 @@ struct TrigramData
     static TrigramData Unserialize(ifstream& file);
 };
 
+struct SearchResult
+{
+    string extension;
+    string result;
+};
+
 struct FileData
 {
     u32 fileHash { 0 };
@@ -73,7 +79,7 @@ class Index
 public:
     void Init(string_view indexAbsolutePath);
     bool IndexFile(const string_view& path, bool verbose);
-    vector<string> Search(string_view query, bool incensitive);
+    vector<SearchResult> Search(string_view query, bool incensitive);
     u32 TrigramCount() const { return m_trigrams.size(); }
     u32 FilesCount() const { return m_files.size(); }
     void Merge(Index&& rhs);
@@ -85,7 +91,7 @@ public:
 
 private:
     void AccumulateTrigram(const Trigram& newTri, u32 fileHash, u32 offset);
-    string ResultToString(const TrigramFilePos& fp) const;
+    SearchResult ResultToString(const TrigramFilePos& fp) const;
 
     string m_indexFilePath;
     vector<TrigramData> m_trigrams;

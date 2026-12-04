@@ -91,6 +91,7 @@ int main(int argc, const char** argv)
             vector<std::byte> indexData(std::filesystem::file_size(indexFilePath));
             indexFile.read(reinterpret_cast<char*>(indexData.data()), static_cast<std::streamsize>(indexData.size()));
             if (!indexFile) {
+                printf("Error: error in reading index file.\n");
                 return 1; // short read or I/O error
             }
             
@@ -138,8 +139,10 @@ int main(int argc, const char** argv)
                 if (!recv_msg(client, searchQuery))
                     continue;
 
-                if (searchQuery == c_KillMessage)
+                if (searchQuery == c_KillMessage) {
+                    printf("Service termined from external message.\n");
                     return 0; // end process
+                }
 
                 if (verbose)
                     printf("tservice received query: %s\n", searchQuery.data());
@@ -147,7 +150,7 @@ int main(int argc, const char** argv)
                 start = steady_clock::now();
 
                 constexpr bool incensitive = false; // TODO
-                vector<string> results = index.Search(searchQuery, incensitive);
+                vector<SearchResult> results = index.Search(searchQuery, incensitive);
 
                 if (verbose)
                 {
@@ -155,8 +158,10 @@ int main(int argc, const char** argv)
                     printf("tservice found %zu results in %.4f secs.\n", results.size(), duration<float>(end-start).count());
                     start = end;
                 }
-                for (const string& res : results)
-                    send_msg(client, res);
+                for (const SearchResult& res : results) {
+                    send_msg(client, res.extension);
+                    send_msg(client, res.result);
+                }
                 send_msg(client, c_EndMessage);
 
                 if (verbose)
@@ -168,6 +173,9 @@ int main(int argc, const char** argv)
                 sock_close(client);
             }
             sock_close(listener);
+        } else {
+            printf("Error: Failed to open the index file :%s\n.", indexPath.data());
+            return 1;
         }
     } 
 
